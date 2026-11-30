@@ -67,6 +67,7 @@ button:disabled{opacity:.4}
     <div id="gps" class="rounded-xl p-3 border"></div>
     <div id="camBox" class="relative rounded-xl overflow-hidden bg-black border-4 border-slate-300 aspect-[3/4]">
       <video id="vid" playsinline muted autoplay class="w-full h-full object-cover" style="transform:scaleX(-1)"></video>
+      <button id="bRetry" class="hidden absolute top-2 right-2 bg-white text-[#0f3d5e] text-sm font-semibold rounded-lg px-3 py-1.5">Coba Lagi</button>
       <div id="camMsg" class="absolute bottom-2 left-2 right-2 text-center text-sm text-white bg-black/60 rounded-lg py-1.5 px-2">Menyalakan kamera…</div>
     </div>
     <canvas id="cv" class="hidden"></canvas>
@@ -119,7 +120,7 @@ button:disabled{opacity:.4}
 const LAT_SEKOLAH = -6.108826;
 const LNG_SEKOLAH = 107.064649;
 const MAX_RADIUS_METER = 100;
-const API_URL = 'https://script.google.com/macros/s/AKfycbw9W0L1tTS7zbhX2EzwBpBm5341RsMSu8vzDkujw_q_gvqaAMhApSVKmctoMcAYEB2-/exec'; // URL /exec dari Deploy Apps Script
+const API_URL = 'https://script.google.com/macros/s/AKfycbw_nlsoMeXwbPXpHGVCpMpqsw-AW_X5-MlQ-h1pubmJO7tKp36oAdMSmmxT6PZDqRzu/exec'; // URL /exec dari Deploy Apps Script
 const NAMA_INSTANSI = 'PEMERINTAH KABUPATEN BEKASI';
 const NAMA_SEKOLAH = 'SDN Muara Bakti 01';
 const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
@@ -214,9 +215,21 @@ function gpsBox(mode, msg) {
 }
 
 /* ===== KAMERA & WAJAH (cepat & akurat) ===== */
+const CDNS = [
+  { js: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js', model: MODEL_URL },
+  { js: 'https://unpkg.com/@vladmandic/face-api@1.7.12/dist/face-api.js', model: 'https://unpkg.com/@vladmandic/face-api@1.7.12/model/' }
+];
 let modelP = null, OPT = null, hits = 0, miss = 0, camBusy = false;
-function loadModel() { // dipanggil sejak aplikasi dibuka, paralel dengan kamera
-  if (!modelP) modelP = faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL).then(() => { modelOK = true; }).catch(e => { modelP = null; throw e; });
+function addScript(src) { return new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => no(new Error('script')); document.head.appendChild(e); }); }
+function loadModel() { // mencoba CDN utama, lalu CDN cadangan
+  if (modelOK) return Promise.resolve();
+  if (!modelP) modelP = (async () => {
+    let err;
+    for (const c of CDNS) {
+      try { if (!window.faceapi) await addScript(c.js); await faceapi.nets.tinyFaceDetector.loadFromUri(c.model); modelOK = true; return; } catch (e) { err = e; }
+    }
+    throw err || new Error('model');
+  })().catch(e => { modelP = null; throw e; });
   return modelP;
 }
 async function cek() { // 'ok' | 'none' | 'far' | 'off'
@@ -230,17 +243,25 @@ async function cek() { // 'ok' | 'none' | 'far' | 'off'
 }
 async function startCam() {
   if (camOn || camBusy) return;
-  camBusy = true; camMsg('Menyalakan kamera…');
-  const sp = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, frameRate: { ideal: 20 } }, audio: false });
+  camBusy = true; show('bRetry', 0); camMsg('Menyalakan kamera…');
+  let st;
   try {
-    await loadModel();
-    const s = await sp;
-    if (tab !== 'absen') { s.getTracks().forEach(t => t.stop()); camBusy = false; return; }
-    $('vid').srcObject = s; camOn = true; hits = miss = 0; camBusy = false; loop();
+    st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, frameRate: { ideal: 20 } }, audio: false });
   } catch (e) {
-    sp.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
-    camBusy = false; camMsg('Kamera/deteksi wajah gagal. Izinkan kamera dan pastikan internet aktif, lalu muat ulang.');
+    camBusy = false; show('bRetry', 1);
+    camMsg(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'Izin kamera ditolak. Ketuk ikon gembok di samping alamat > Izin > Kamera > Izinkan, lalu tekan Coba Lagi.'
+      : e.name === 'NotReadableError' ? 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu lalu tekan Coba Lagi.'
+      : e.name === 'NotFoundError' ? 'Kamera depan tidak ditemukan di perangkat ini.' : 'Kamera gagal dibuka (' + (e.name || 'error') + ').');
+    return;
   }
+  if (tab !== 'absen') { st.getTracks().forEach(t => t.stop()); camBusy = false; return; }
+  $('vid').srcObject = st; camOn = true; camMsg('Memuat deteksi wajah…');
+  try { await loadModel(); } catch (e) {
+    camBusy = false; show('bRetry', 1); camMsg('Model deteksi wajah gagal diunduh. Pastikan internet aktif, lalu tekan Coba Lagi.'); return;
+  }
+  camBusy = false;
+  if (!camOn || tab !== 'absen') { if (tab === 'absen') startCam(); return; }
+  hits = miss = 0; loop();
 }
 function stopCam() {
   const s = $('vid').srcObject; if (s) s.getTracks().forEach(t => t.stop());
@@ -348,7 +369,8 @@ $('bDatang').onclick = () => absen('DATANG');
 $('bPulang').onclick = () => absen('PULANG');
 $('bRekap').onclick = loadRekap;
 $('bPrint').onclick = () => print();
-addEventListener('load', () => { if (window.faceapi) loadModel().catch(() => {}); });
+addEventListener('load', () => { loadModel().catch(() => {}); });
+$('bRetry').onclick = () => { stopCam(); startCam(); };
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 try { P = JSON.parse(localStorage.getItem('pg')); } catch (e) { P = null; }
 if (P && P.nik) showMain(); else show('vLogin', 1);
