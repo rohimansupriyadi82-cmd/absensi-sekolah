@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>E-Absensi</title>
+<meta name="theme-color" content="#0f3d5e">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="E-Absensi">
+<link id="aicon" rel="apple-touch-icon" href="">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.4}
+.t{border-collapse:collapse;width:100%;font-size:11px}
+.t th,.t td{border:1px solid #222;padding:2px 4px;text-align:center}
+.t th{background:#e8edf0}.t a{color:#0b5cad;text-decoration:underline}.t tr.ll td{background:#eee}
+.meta td{padding:1px 4px;font-size:12px}
+@page{size:A4 portrait;margin:10mm}
+@media print{
+ body *{visibility:hidden}
+ #lap,#lap *{visibility:visible}
+ #lap{position:absolute;left:0;top:0;width:100%}
+ #lap .ov{overflow:visible!important}
+ .t{font-size:8pt}.t th,.t td{padding:1px 2px}.meta td{font-size:9pt}
+}
+</style>
+</head>
+<body class="bg-[#f4f6f5] text-[#12263a]">
+<div class="max-w-md mx-auto min-h-screen pb-24">
+
+<!-- LOGIN -->
+<section id="vLogin" class="hidden p-6 pt-20">
+  <img id="logo" alt="" class="w-16 h-16 rounded-2xl mb-5">
+  <h1 class="text-2xl font-bold">E-Absensi</h1>
+  <p class="text-sm text-slate-600 mt-1 mb-6">Masukkan NIK satu kali saja. Aplikasi mengingatnya di HP ini.</p>
+  <input id="nik" inputmode="numeric" autocomplete="off" placeholder="NIK (16 digit)" maxlength="16" class="w-full border border-slate-300 rounded-xl px-4 py-3 text-lg bg-white">
+  <button id="bLogin" class="w-full mt-3 bg-[#0f3d5e] text-white rounded-xl py-3 font-semibold">Masuk</button>
+  <p id="loginErr" class="text-sm text-red-700 mt-3"></p>
+</section>
+
+<!-- UTAMA -->
+<section id="vMain" class="hidden">
+  <header class="bg-[#0f3d5e] text-white px-5 pb-5" style="padding-top:calc(env(safe-area-inset-top) + 16px)">
+    <div class="flex justify-between items-start gap-3">
+      <div><div id="pNama" class="font-semibold text-lg leading-tight"></div><div id="pInfo" class="text-sm opacity-80 mt-0.5"></div></div>
+      <button id="bOut" class="text-xs underline opacity-80 shrink-0">Ganti NIK</button>
+    </div>
+    <div class="mt-4 flex items-end justify-between">
+      <div id="jam" class="text-4xl font-bold tabular-nums">--:--:--</div>
+      <div id="tgl" class="text-sm text-right opacity-90"></div>
+    </div>
+  </header>
+
+  <div id="banner" class="hidden mx-4 mt-3 bg-amber-100 border border-amber-300 rounded-xl p-3 flex items-center justify-between gap-3">
+    <span class="text-sm">Pasang di layar utama agar terbuka seperti aplikasi.</span>
+    <button id="bInstall" class="bg-[#0f3d5e] text-white text-sm rounded-lg px-3 py-2 shrink-0">Instal Aplikasi di HP</button>
+  </div>
+
+  <!-- TAB ABSEN -->
+  <div id="tAbsen" class="p-4 space-y-3">
+    <div id="gps" class="rounded-xl p-3 border"></div>
+    <div id="camBox" class="relative rounded-xl overflow-hidden bg-black border-4 border-slate-300 aspect-[3/4]">
+      <video id="vid" playsinline muted autoplay class="w-full h-full object-cover" style="transform:scaleX(-1)"></video>
+      <div id="camMsg" class="absolute bottom-2 left-2 right-2 text-center text-sm text-white bg-black/60 rounded-lg py-1.5 px-2">Menyalakan kamera…</div>
+    </div>
+    <canvas id="cv" class="hidden"></canvas>
+    <p id="stat" class="text-sm text-center text-slate-600"></p>
+    <div class="grid grid-cols-2 gap-3">
+      <button id="bDatang" disabled class="bg-emerald-700 text-white rounded-xl py-4 font-semibold">Absen Datang</button>
+      <button id="bPulang" disabled class="bg-amber-700 text-white rounded-xl py-4 font-semibold">Absen Pulang</button>
+    </div>
+  </div>
+
+  <!-- TAB REKAP -->
+  <div id="tRekap" class="hidden p-4">
+    <div class="flex gap-2 mb-3">
+      <select id="sBln" class="flex-1 border border-slate-300 rounded-lg px-2 py-2 bg-white"></select>
+      <select id="sThn" class="w-24 border border-slate-300 rounded-lg px-2 py-2 bg-white"></select>
+      <button id="bRekap" class="bg-[#0f3d5e] text-white rounded-lg px-4 text-sm">Tampilkan</button>
+    </div>
+    <button id="bPrint" disabled class="w-full mb-3 border border-[#0f3d5e] text-[#0f3d5e] rounded-lg py-2 text-sm font-semibold">Cetak / Simpan PDF</button>
+    <div id="lap" class="bg-white rounded-xl p-2"><p class="text-sm text-slate-500 p-3">Pilih bulan dan tahun, lalu tekan Tampilkan.</p></div>
+  </div>
+
+  <nav class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t border-slate-200 grid grid-cols-2" style="padding-bottom:env(safe-area-inset-bottom)">
+    <button id="nAbsen" class="py-3 text-sm font-semibold">Absen</button>
+    <button id="nRekap" class="py-3 text-sm font-semibold">Rekap Bulanan</button>
+  </nav>
+</section>
+
+<div id="busy" class="hidden fixed inset-0 z-50 bg-black/60 flex flex-col items-center justify-center text-white">
+  <div class="w-10 h-10 border-4 border-white/30 border-t-white rounded-full animate-spin"></div>
+  <p class="mt-4 font-semibold">Mengirim data…</p><p class="text-sm opacity-80">Jangan tutup aplikasi</p>
+</div>
+<div id="toast" class="hidden fixed top-4 inset-x-4 max-w-md mx-auto z-50 rounded-xl px-4 py-3 text-sm text-white"></div>
+
+<div id="ios" class="hidden fixed inset-0 z-50 bg-black/60 flex items-end">
+  <div class="bg-white rounded-t-2xl p-5 w-full max-w-md mx-auto">
+    <h2 class="font-bold text-lg mb-2">Instal di iPhone / iPad</h2>
+    <ol class="list-decimal pl-5 text-sm space-y-1.5">
+      <li>Buka halaman ini di <b>Safari</b>.</li>
+      <li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas) di bagian bawah.</li>
+      <li>Pilih <b>Tambah ke Layar Utama</b>.</li>
+      <li>Ketuk <b>Tambah</b>. Buka E-Absensi dari ikon di layar utama.</li>
+    </ol>
+    <button id="bIosClose" class="w-full mt-4 bg-[#0f3d5e] text-white rounded-xl py-3 font-semibold">Mengerti</button>
+  </div>
+</div>
+</div>
+
+<script>
+/* ===== KONFIGURASI ===== */
+const LAT_SEKOLAH = -6.108826;
+const LNG_SEKOLAH = 107.064649;
+const MAX_RADIUS_METER = 50;
+const API_URL = 'PASTE_URL_WEB_APP_DI_SINI'; // URL /exec dari Deploy Apps Script
+const NAMA_INSTANSI = 'PEMERINTAH KABUPATEN BEKASI';
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
+const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230f3d5e'/%3E%3Ccircle cx='256' cy='256' r='140' fill='none' stroke='%23fff' stroke-width='34'/%3E%3Cpath d='M192 262l48 48 82-96' fill='none' stroke='%23f5b83d' stroke-width='38' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
+
+/* ===== UTIL ===== */
+const $ = i => document.getElementById(i);
+const show = (i, on) => $(i).classList.toggle('hidden', !on);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const dmy = t => t.split('-').reverse().join('-');
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function hav(a, b, c, d) {
+  const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
+  const q = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(q));
+}
+async function get(p) { const r = await fetch(API_URL + '?' + new URLSearchParams(p)); return r.json(); }
+async function post(b) { const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(b) }); return r.json(); } // text/plain: tanpa preflight CORS
+function toast(m, err) {
+  const t = $('toast'); t.textContent = m; t.className = 'fixed top-4 inset-x-4 max-w-md mx-auto z-50 rounded-xl px-4 py-3 text-sm text-white ' + (err ? 'bg-red-700' : 'bg-emerald-700');
+  clearTimeout(toast.h); toast.h = setTimeout(() => show('toast', 0), 4000);
+}
+
+/* ===== STATE ===== */
+let P = null, pos = null, faceOK = false, st = { datang: false, pulang: false, libur: false, ket: '' };
+let busy = false, tab = 'absen', camOn = false, modelOK = false, dp = null;
+
+/* ===== LOGIN ===== */
+async function login() {
+  const nik = $('nik').value.replace(/\D/g, '');
+  if (nik.length !== 16) { $('loginErr').textContent = 'NIK harus 16 digit angka.'; return; }
+  $('bLogin').disabled = true; $('loginErr').textContent = '';
+  try {
+    const r = await get({ action: 'pegawai', nik });
+    if (!r.ok) throw new Error(r.msg);
+    P = r.pegawai; localStorage.setItem('pg', JSON.stringify(P)); showMain();
+  } catch (e) { $('loginErr').textContent = e.message || 'Koneksi gagal. Periksa internet.'; }
+  $('bLogin').disabled = false;
+}
+function logout() {
+  if (!confirm('Ganti NIK di HP ini?')) return;
+  localStorage.removeItem('pg'); P = null; stopCam(); show('vMain', 0); show('vLogin', 1);
+}
+
+/* ===== TAMPILAN UTAMA ===== */
+function showMain() {
+  show('vLogin', 0); show('vMain', 1);
+  $('pNama').textContent = P.nama; $('pInfo').textContent = 'NIK ' + P.nik + ' · ' + P.jam;
+  fillSel(); setTab('absen'); getLoc(); loadStatus();
+  if (!standalone && (dp || isIOS)) show('banner', 1);
+  if (isIOS && !standalone && !localStorage.getItem('iosHint')) { localStorage.setItem('iosHint', '1'); show('ios', 1); }
+}
+function setTab(t) {
+  tab = t; show('tAbsen', t === 'absen'); show('tRekap', t === 'rekap');
+  $('nAbsen').className = 'py-3 text-sm font-semibold ' + (t === 'absen' ? 'text-[#0f3d5e] border-t-2 border-[#0f3d5e]' : 'text-slate-500');
+  $('nRekap').className = 'py-3 text-sm font-semibold ' + (t === 'rekap' ? 'text-[#0f3d5e] border-t-2 border-[#0f3d5e]' : 'text-slate-500');
+  if (t === 'absen') startCam(); else stopCam();
+}
+setInterval(() => {
+  const d = new Date();
+  $('jam').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  $('tgl').textContent = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}, 1000);
+
+/* ===== STATUS HARI INI ===== */
+async function loadStatus() {
+  try { const r = await get({ action: 'status', nik: P.nik }); if (r.ok) st = r; } catch (e) { toast('Status hari ini gagal dimuat', 1); }
+  ui();
+}
+
+/* ===== GPS ===== */
+function getLoc() {
+  gpsBox('wait');
+  if (!navigator.geolocation) { gpsBox('err', 'Perangkat tidak mendukung GPS.'); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    const c = p.coords;
+    pos = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, dist: hav(c.latitude, c.longitude, LAT_SEKOLAH, LNG_SEKOLAH) };
+    gpsBox(); ui();
+  }, e => {
+    pos = null; gpsBox('err', e.code === 1 ? 'Izin lokasi ditolak. Aktifkan di pengaturan browser.' : 'Sinyal GPS belum didapat. Coba lagi di tempat terbuka.'); ui();
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+}
+function gpsBox(mode, msg) {
+  const b = $('gps'), btn = '<button onclick="getLoc()" class="mt-2 text-sm underline">Refresh Lokasi</button>';
+  if (mode === 'wait') { b.className = 'rounded-xl p-3 border bg-slate-100 border-slate-300'; b.innerHTML = '<b>Mencari lokasi…</b>'; return; }
+  if (mode === 'err') { b.className = 'rounded-xl p-3 border bg-red-50 border-red-300 text-red-800'; b.innerHTML = '<b>Lokasi gagal</b><div class="text-sm">' + esc(msg) + '</div>' + btn; return; }
+  const ok = pos.dist <= MAX_RADIUS_METER;
+  b.className = 'rounded-xl p-3 border ' + (ok ? 'bg-emerald-50 border-emerald-400 text-emerald-900' : 'bg-red-50 border-red-300 text-red-800');
+  b.innerHTML = '<b>' + (ok ? 'Dalam radius sekolah' : 'Di luar radius sekolah') + '</b><div class="text-sm">Jarak ' + Math.round(pos.dist) + ' m (maks ' + MAX_RADIUS_METER + ' m) · akurasi GPS ±' + Math.round(pos.acc) + ' m</div>' + btn;
+}
+
+/* ===== KAMERA & WAJAH ===== */
+async function startCam() {
+  if (camOn) return;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 } }, audio: false });
+    $('vid').srcObject = s; camOn = true; camMsg('Memuat deteksi wajah…');
+    if (!modelOK) { await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL); modelOK = true; }
+    loop();
+  } catch (e) { camMsg('Kamera/deteksi wajah gagal. Izinkan kamera dan pastikan internet aktif lalu muat ulang.'); }
+}
+function stopCam() {
+  const s = $('vid').srcObject; if (s) s.getTracks().forEach(t => t.stop());
+  $('vid').srcObject = null; camOn = false; faceOK = false;
+}
+function camMsg(t) { $('camMsg').textContent = t; $('camBox').className = 'relative rounded-xl overflow-hidden bg-black border-4 aspect-[3/4] ' + (faceOK ? 'border-emerald-500' : 'border-slate-300'); }
+async function loop() {
+  if (!camOn || tab !== 'absen') return;
+  const v = $('vid');
+  if (!document.hidden && v.readyState >= 2 && !busy) {
+    try {
+      const r = await faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.5 }));
+      faceOK = !!r && r.box.width > v.videoWidth * 0.25;
+      camMsg(faceOK ? 'Wajah terdeteksi' : (r ? 'Dekatkan wajah ke kamera' : 'Wajah belum terdeteksi'));
+    } catch (e) {}
+  }
+  ui(); setTimeout(loop, 700);
+}
+
+/* ===== TOMBOL ABSEN ===== */
+function ui() {
+  const inR = !!pos && pos.dist <= MAX_RADIUS_METER, ok = faceOK && inR && !busy && !st.libur;
+  $('bDatang').disabled = !(ok && !st.datang);
+  $('bPulang').disabled = !(ok && st.datang && !st.pulang);
+  $('stat').textContent = st.libur ? 'Hari ini libur' + (st.ket ? ' (' + st.ket + ')' : '') : st.pulang ? 'Absen datang dan pulang hari ini sudah tercatat.' : st.datang ? 'Sudah absen datang. Absen pulang siap digunakan.' : 'Belum absen hari ini.';
+}
+function snap() {
+  const v = $('vid'), c = $('cv'), w = v.videoWidth, h = v.videoHeight;
+  c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(v, 0, 0, w, h);
+  const n = new Date();
+  const L = [pad(n.getDate()) + '-' + pad(n.getMonth() + 1) + '-' + n.getFullYear() + ' ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + ':' + pad(n.getSeconds()) + ' WIB', P.nik + ' - ' + P.nama, pos.lat.toFixed(6) + ', ' + pos.lng.toFixed(6)];
+  const fs = Math.max(12, Math.round(w / 30)), bh = fs * 3.7;
+  x.fillStyle = 'rgba(0,0,0,.65)'; x.fillRect(0, h - bh, w, bh);
+  x.fillStyle = '#fff'; x.font = 'bold ' + fs + 'px sans-serif';
+  L.forEach((t, i) => x.fillText(t, fs * .6, h - bh + fs * 1.15 * (i + 1)));
+  return c.toDataURL('image/jpeg', 0.7);
+}
+async function absen(j) {
+  if (busy || !pos || !faceOK) return;
+  busy = true; ui(); show('busy', 1);
+  try {
+    const r = await post({ action: 'absen', nik: P.nik, jenis: j, lat: pos.lat, lng: pos.lng, foto: snap() });
+    if (r.ok) { toast('Absen ' + (j === 'DATANG' ? 'datang' : 'pulang') + ' tercatat pukul ' + r.waktu + ' WIB'); await loadStatus(); }
+    else toast(r.msg || 'Gagal menyimpan', 1);
+  } catch (e) { toast('Koneksi gagal. Cek internet lalu coba lagi.', 1); }
+  busy = false; show('busy', 0); ui();
+}
+
+/* ===== REKAP & CETAK ===== */
+function fillSel() {
+  const b = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  $('sBln').innerHTML = b.map((m, i) => '<option value="' + (i + 1) + '">' + m + '</option>').join('');
+  const y = new Date().getFullYear();
+  $('sThn').innerHTML = [y, y - 1, y - 2].map(v => '<option>' + v + '</option>').join('');
+  $('sBln').value = new Date().getMonth() + 1;
+}
+async function loadRekap() {
+  $('lap').innerHTML = '<p class="text-sm p-3">Memuat…</p>'; $('bPrint').disabled = true;
+  try {
+    const r = await get({ action: 'rekap', nik: P.nik, bulan: $('sBln').value, tahun: $('sThn').value });
+    if (!r.ok) throw new Error(r.msg);
+    renderRekap(r); $('bPrint').disabled = false;
+  } catch (e) { $('lap').innerHTML = '<p class="text-sm text-red-700 p-3">' + esc(e.message || 'Gagal memuat rekap') + '</p>'; }
+}
+function renderRekap(r) {
+  const geo = o => o && o.lat !== '' ? '<a href="https://www.google.com/maps?q=' + esc(o.lat) + ',' + esc(o.lng) + '" target="_blank" rel="noopener">Click</a>' : '';
+  const foto = (o, t) => o && o.foto ? '<a href="' + esc(o.foto) + '" target="_blank" rel="noopener">' + t + '</a>' : '';
+  const rows = r.rows.map(x => '<tr class="' + (x.kode === 'LL' ? 'll' : '') + '"><td>' + x.no + '</td><td>' + dmy(x.tanggal) + '</td><td>' + (x.datang ? esc(x.datang.waktu) : '') + '</td><td>' + geo(x.datang) + '</td><td>' + foto(x.datang, 'Datang') + '</td><td>' + (x.pulang ? esc(x.pulang.waktu) : '') + '</td><td>' + geo(x.pulang) + '</td><td>' + foto(x.pulang, 'Pulang') + '</td><td>' + esc(x.kode) + '</td><td>' + esc(x.ver) + '</td><td></td><td></td><td></td></tr>').join('');
+  const s = r.ringkasan, p = r.pegawai;
+  $('lap').innerHTML =
+    '<div class="text-center font-bold leading-tight text-sm mb-2">LOG RECORD DATA PRESENSI (E-ABSENSI)<br>APARATUR SIPIL NEGARA<br>' + esc(NAMA_INSTANSI) + '</div>' +
+    '<table class="meta mb-2"><tr><td>Periode</td><td>: ' + dmy(r.periode.awal) + ' s.d ' + dmy(r.periode.akhir) + '</td></tr><tr><td>NIK</td><td>: ' + esc(p.nik) + '</td></tr><tr><td>NAMA</td><td>: ' + esc(p.nama) + '</td></tr><tr><td>JENIS JAM KERJA</td><td>: ' + esc(p.jam) + '</td></tr></table>' +
+    '<table class="t mb-2" style="width:auto"><tr><th rowspan="2">Kode Presensi</th><th colspan="3">Jumlah</th></tr><tr><th>Kosong</th><th>LL</th><th>JHK</th></tr><tr><td>Rekap</td><td>' + s.kosong + '</td><td>' + s.LL + '</td><td>' + s.JHK + '</td></tr></table>' +
+    '<div class="ov overflow-x-auto"><table class="t"><thead><tr><th rowspan="2">No</th><th rowspan="2">Tanggal</th><th colspan="3">Datang</th><th colspan="3">Pulang</th><th colspan="5">Kode Presensi</th></tr>' +
+    '<tr><th>Waktu</th><th>Geo Tag</th><th>Foto</th><th>Waktu</th><th>Geo Tag</th><th>Foto</th><th>Pegawai</th><th>Ver. PD</th><th>Catatan PD</th><th>Ver. BKPSDM</th><th>Catatan BKPSDM</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
+/* ===== INSTAL PWA ===== */
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); dp = e; if (P && !standalone) show('banner', 1); });
+addEventListener('appinstalled', () => show('banner', 0));
+$('bInstall').onclick = async () => {
+  if (dp) { dp.prompt(); await dp.userChoice; dp = null; show('banner', 0); } else show('ios', 1);
+};
+$('bIosClose').onclick = () => show('ios', 0);
+
+/* ===== INIT ===== */
+$('logo').src = ICON;
+(() => { // ikon PNG untuk iOS (apple-touch-icon tidak mendukung SVG)
+  const im = new Image();
+  im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 180; c.getContext('2d').drawImage(im, 0, 0, 180, 180); $('aicon').href = c.toDataURL('image/png'); };
+  im.src = ICON;
+})();
+$('bLogin').onclick = login;
+$('nik').onkeydown = e => { if (e.key === 'Enter') login(); };
+$('bOut').onclick = logout;
+$('nAbsen').onclick = () => setTab('absen');
+$('nRekap').onclick = () => setTab('rekap');
+$('bDatang').onclick = () => absen('DATANG');
+$('bPulang').onclick = () => absen('PULANG');
+$('bRekap').onclick = loadRekap;
+$('bPrint').onclick = () => print();
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+try { P = JSON.parse(localStorage.getItem('pg')); } catch (e) { P = null; }
+if (P && P.nik) showMain(); else show('vLogin', 1);
+</script>
+</body>
+</html>
